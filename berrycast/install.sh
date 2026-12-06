@@ -6,7 +6,7 @@ DIR=/opt/castpi
 NODE_VER=v22.12.0
 apt-get install -y --no-install-recommends gstreamer1.0-tools gstreamer1.0-plugins-base \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-alsa gstreamer1.0-x \
-  python3-gi gir1.2-gstreamer-1.0 python3-pil ffmpeg python3-venv xz-utils curl
+  python3-gi gir1.2-gstreamer-1.0 python3-pil fonts-roboto ffmpeg python3-venv xz-utils curl
 mkdir -p $DIR
 cp receiver.mjs engine.py jsc-server.cjs package.json $DIR/
 cp castpi.service /etc/systemd/system/

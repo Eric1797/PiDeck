@@ -1,4 +1,4 @@
-# BerryCast cast receiver
+# BerryCast
 
 [![Raspberry Pi 2B](https://img.shields.io/badge/Raspberry%20Pi-2B-C51A4A?logo=raspberrypi&logoColor=white)](https://www.raspberrypi.com/products/raspberry-pi-2-model-b/)
 [![YouTube](https://img.shields.io/badge/YouTube-cast%20target-FF0000?logo=youtube&logoColor=white)](#use)
@@ -7,10 +7,18 @@
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-latest-red)](https://github.com/yt-dlp/yt-dlp)
 [![LAN only](https://img.shields.io/badge/network-LAN%20only-orange)](#security)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-This is the YouTube side of BerryCast. It makes a Raspberry Pi 2B show up in the YouTube app's Cast menu, a bit like a
-Chromecast that only does YouTube. Pick it on your phone or tablet and the video plays full screen over HDMI, decoded
-by the Pi's hardware H.264 decoder.
+BerryCast turns a Raspberry Pi 2B and any HDMI TV into a YouTube cast target, a bit like a Chromecast that only does
+YouTube. When nothing is playing the TV shows a black screen with a cast icon. Anyone on your network can open the
+YouTube app, tap Cast, pick the Pi, and the video plays full screen, decoded by the Pi's hardware H.264 decoder.
+
+![BerryCast idle screen](docs/idle.png)
+
+> [!TIP]
+> Want more than casting? [PiDeck](https://github.com/Eric1797/PiDeck) is the full version. It adds a smart display
+> with a photo slideshow, task board, weather, network status, live aircraft, HDMI-CEC TV control and a web UI, and
+> it includes BerryCast in its `berrycast/` folder.
 
 On the Pi it's installed as `castpi`, so the files live in `/opt/castpi` and the service is `castpi.service`.
 
@@ -27,12 +35,12 @@ small volume bar shows in the top right corner for a couple of seconds whenever 
 
 Video is H.264 only and the VideoCore GPU does all the decoding. VP9 and AV1 are never even requested, so the CPU
 never has to decode video in software. If a video has no H.264 version it gets rejected and the TV goes back to the
-slideshow. Quality is capped at 720p and 30 fps, which is what the Pi 2B can decode and scale smoothly.
+idle screen. Quality is capped at 720p and 30 fps, which is what the Pi 2B can decode and scale smoothly.
 
 If YouTube's servers redirect, time out or drop the stream partway through, the receiver reconnects and picks up
-where it was instead of quitting. It also plays nicely with the BerryCast slideshow: the slideshow freezes while a
-video is on screen and comes back afterwards, and it shows a small cast icon in the corner whenever the receiver is
-ready.
+where it was instead of quitting. If PiDeck's slideshow is installed on the same Pi, BerryCast uses it instead of
+the idle screen: the slideshow freezes while a video is on screen, comes back afterwards, and shows a small cast icon
+in the corner whenever the receiver is ready.
 
 Playback is light on the chip. It spreads across all four cores at roughly 15 to 30% each and the Pi sat around
 43 °C in testing. When nothing is playing it uses a few percent of one core.
@@ -46,14 +54,16 @@ LAN, and the install takes about 300 MB for Node.js, yt-dlp and the GStreamer pl
 
 ## Install
 
-Copy this folder to the Pi and run the installer as root:
+Copy this folder to the Pi and run the installer as root from inside it:
 
 ```sh
-cd berrycast
+git clone https://github.com/Eric1797/BerryCast.git
+cd BerryCast
 sh install.sh
 ```
 
-It installs GStreamer (the base, good, bad, libav, alsa and x plugins), PyGObject, Pillow, ffmpeg and python3-venv.
+It installs GStreamer (the base, good, bad, libav, alsa and x plugins), PyGObject, Pillow, the Roboto font, ffmpeg
+and python3-venv.
 It downloads the official Node.js 22 build for armv7l into `/opt/castpi/node`, because Debian's Node 18 is too old
 for YouTube's signature solver. It creates a Python venv at `/opt/castpi/venv` with `yt-dlp[default]` (which brings
 the `yt-dlp-ejs` solver), installs the `yt-cast-receiver` npm package, copies everything to `/opt/castpi`, and
@@ -92,6 +102,12 @@ reboot
 
 After the reboot `cat /proc/asound/cards` should list an HDMI card. Without it, videos still play but silently.
 
+### Keeping the console off the screen
+
+On a Pi that runs only BerryCast, the Linux console shares the screen with it. To stop a blinking cursor or boot
+messages drawing over the idle screen, add `quiet loglevel=3 consoleblank=0 vt.global_cursor_default=0` to
+`cmdline.txt` (on the SD card's boot partition, see above). PiDeck's installer already does this.
+
 ### Changing things
 
 The name in the cast menu is `device.name` in `receiver.mjs` (`Pi TV (castpi)` by default). The quality cap is `FMT`
@@ -102,11 +118,11 @@ in `engine.py` (`height<=720` and `fps<=30`). After editing, copy the file to `/
 
 Open the YouTube app on a phone or tablet on the same Wi-Fi, tap the Cast icon, pick **Pi TV (castpi)** and play
 something. The TV shows the splash and then the video, and from there your phone controls it like a Chromecast.
-Disconnect to send the TV back to the slideshow.
+Disconnect to send the TV back to the idle screen.
 
 After a boot or restart the receiver needs about 10 seconds to warm up, because it downloads YouTube's player script
-and compiles the signature solver once. It's ready when `/run/castpi.ready` exists, which is also when the cast icon
-appears on the slideshow.
+and compiles the signature solver once. It's ready when `/run/castpi.ready` exists, which is also when PiDeck's
+slideshow shows its cast icon.
 
 ## Service commands
 
@@ -148,7 +164,7 @@ Every cast logs its timings, which looks like this:
 | File | Job |
 | --- | --- |
 | `receiver.mjs` | The cast protocol side, using the `yt-cast-receiver` npm package. Passes play, pause, seek, volume and stop to the engine as JSON and reports position and state back to the phone. |
-| `engine.py` | Video lookup, the local proxy, the GStreamer pipeline, the splash and spinner, the volume bar, and pausing the slideshow. |
+| `engine.py` | Video lookup, the local proxy, the GStreamer pipeline, the splash and spinner, the volume bar, the idle screen, and pausing PiDeck's slideshow when it is installed. |
 | `jsc-server.cjs` | A long-running Node process that solves YouTube's signature and "n" challenges for yt-dlp. |
 | `castpi.service` | The systemd unit. It deletes `/run/castpi.ready` when the service stops. |
 | `install.sh` | The installer. |
@@ -216,13 +232,15 @@ exchange there's no waiting for frames to be decoded and thrown away. Files with
 ### When things go wrong
 
 If a stream ends or errors before the video is over, the engine restarts at the current position, up to three
-times a minute, before giving up and going back to the slideshow. A pipeline that hasn't shown its first frame after
+times a minute, before giving up and going back to the idle screen. A pipeline that hasn't shown its first frame after
 12 seconds gets restarted the same way. Every cast also gets a sequence number, so a slow lookup from an earlier cast
 can never replace a newer one.
 
-### Sharing the screen with the slideshow
+### Idle screen, and sharing the screen with PiDeck
 
-The slideshow and the receiver both draw to `/dev/fb0`. When a cast starts, the engine freezes the slideshow with
+On its own, BerryCast draws the black idle screen straight to `/dev/fb0` at startup and again whenever a video ends,
+is stopped or is rejected. If `taskboard.service` (PiDeck's slideshow) exists, it leaves the screen to the slideshow
+instead. Both draw to `/dev/fb0`, so when a cast starts, the engine freezes the slideshow with
 `systemctl kill -s SIGSTOP taskboard`, writes the splash straight to the framebuffer and animates the spinner from a
 thread. When the video ends, is stopped or gets rejected, `SIGCONT` brings the slideshow back. It deliberately
 doesn't use `systemctl stop`, because the slideshow's stop action turns the TV off. While `/run/castpi.ready` exists,
@@ -249,10 +267,10 @@ Measured on a Pi 2B.
 | Problem | What to check |
 | --- | --- |
 | Not in the cast menu | Phone and Pi on the same network and subnet, `systemctl status castpi`, and port 8099 not blocked. |
-| Splash, then back to the slideshow | Look at `journalctl -u castpi`. `REJECTED ... Requested format is not available` means there's no H.264 version. Other lookup errors usually mean yt-dlp needs an update. |
+| Splash, then back to the idle screen | Look at `journalctl -u castpi`. `REJECTED ... Requested format is not available` means there's no H.264 version. Other lookup errors usually mean yt-dlp needs an update. |
 | No sound | `cat /proc/asound/cards` has to list HDMI (see [HDMI audio](#hdmi-audio)). The engine logs its `audio sink` when it starts. |
 | Video stops partway | Look for `proxy ... retry` and `resuming there` in the log. Lots of them means the network is too slow or YouTube is refusing requests. |
-| First cast after boot is slow | That's warm-up. Wait for the cast icon on the slideshow. |
+| First cast after boot is slow | That's warm-up, about 10 seconds. With PiDeck, wait for the cast icon on the slideshow. |
 
 ## Security
 

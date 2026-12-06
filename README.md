@@ -1,4 +1,4 @@
-# BerryCast
+# PiDeck
 
 [![Raspberry Pi 2B](https://img.shields.io/badge/Raspberry%20Pi-2B-C51A4A?logo=raspberrypi&logoColor=white)](https://www.raspberrypi.com/products/raspberry-pi-2-model-b/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
@@ -7,9 +7,9 @@
 [![OS](https://img.shields.io/badge/OS-DietPi%20%7C%20Raspberry%20Pi%20OS-555)](https://dietpi.com)
 [![LAN only](https://img.shields.io/badge/network-LAN%20only-orange)](#security)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/Eric1797/BerryCast)](https://github.com/Eric1797/BerryCast/commits/main)
+[![Last commit](https://img.shields.io/github/last-commit/Eric1797/PiDeck)](https://github.com/Eric1797/PiDeck/commits/main)
 
-BerryCast turns an old Raspberry Pi 2B and any HDMI TV into an always-on smart display. It shows a photo slideshow with
+PiDeck turns an old Raspberry Pi 2B and any HDMI TV into an always-on smart display. It shows a photo slideshow with
 a task board, a week of weather, the devices on your network and live aircraft overhead in between, and it shows up
 in the YouTube app's Cast menu so you can throw videos at the TV like you would with a Chromecast.
 
@@ -74,8 +74,9 @@ You can also put something on the TV for 3 to 600 seconds and then go back to th
 coloured background, a random fact, or a picture you upload. Night mode dims the picture between two times.
 
 **YouTube casting.** The TV appears in the YouTube app's Cast menu. Videos play full screen using the Pi's hardware
-H.264 decoder, with play, pause, seek and volume from your phone. It runs as its own service, documented in
-[berrycast/README.md](berrycast/README.md).
+H.264 decoder, with play, pause, seek and volume from your phone. This is BerryCast, which runs as its own service
+and is documented in [berrycast/README.md](berrycast/README.md). If you only want casting, without the smart display,
+use the standalone [BerryCast](https://github.com/Eric1797/BerryCast) repo.
 
 **TV and power.** HDMI-CEC turns the TV on, puts it in standby, or switches it to the Pi's input, and the Pi checks
 the TV's power state every minute. The TV can follow an on and off schedule for chosen weekdays, come on when the Pi
@@ -104,9 +105,9 @@ access. The display needs Python 3.11 or newer with Pillow and nothing else. The
 Flash the OS, boot the Pi on your network and SSH in. Then copy this folder over and run the installer:
 
 ```sh
-scp -r BerryCast root@<pi-ip>:/root/
+scp -r PiDeck root@<pi-ip>:/root/
 ssh root@<pi-ip>
-cd /root/BerryCast
+cd /root/PiDeck
 sh pi/install.sh        # default time zone is Asia/Kuwait; for another: TZ_NAME=Europe/London sh pi/install.sh
 reboot
 ```
@@ -201,7 +202,7 @@ settings), `devices.json` (watched devices), `weather.json` and `basemap.png` (c
 
 ## Google Tasks sync
 
-Google blocks the simple "sign in on a device" flows for new apps, so BerryCast talks to a Google Apps Script web app
+Google blocks the simple "sign in on a device" flows for new apps, so PiDeck talks to a Google Apps Script web app
 that you own. It runs as you inside your Google account and the Pi talks to it with a secret key, so no Google Cloud
 project is needed. Google Tasks becomes the source of truth, which means Gemini, the Google Tasks app and the web UI
 all edit the same list.
@@ -298,7 +299,7 @@ curl -X POST -H 'X-Decks: 1' http://<pi>/api/cast -d '{"kind":"text","text":"Din
 taskboard.py      launcher: python3 taskboard.py [--preview out.png]
 ui.html           the whole web UI in one file (HTML, CSS, plain JS)
 decks/            the display program, as a package
-berrycast/        the YouTube cast receiver (its own README)
+berrycast/        BerryCast, the YouTube cast receiver (its own README)
 integrations/     google_tasks.gs, the Apps Script you deploy
 pi/               taskboard.service, the tv helper, install.sh
 docs/images/      pictures used in this README
@@ -360,7 +361,7 @@ somewhere else. To add a setting, add it to `DEFAULTS` and `CHECKS` in `decks/co
 
 ## Security
 
-BerryCast assumes a trusted home network. The web UI and API have no login, so anyone on your network can use them,
+PiDeck assumes a trusted home network. The web UI and API have no login, so anyone on your network can use them,
 including restart and shut down. If other people share your network, put the Pi on its own VLAN or add a login in
 `decks/web.py` first. It only speaks plain HTTP, so never expose port 80 (or the cast receiver's port 8099) to the
 internet.

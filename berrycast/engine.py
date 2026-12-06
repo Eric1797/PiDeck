@@ -138,8 +138,28 @@ def make_spinner(frames=12):
     return out
 
 
+def make_idle():
+    """Standalone idle screen (no PiDeck slideshow installed): black, with a large cast icon."""
+    im = Image.new("RGB", (W, H), "black")
+    d = ImageDraw.Draw(im)
+    s, u = 120, 5  # icon size px, on a 24-unit grid (same shape as PiDeck's cast badge)
+    x0, y0 = (W - s) // 2, H // 2 - s + 10
+    w = 2 * u
+    d.rounded_rectangle((x0 + 2 * u, y0 + 4 * u, x0 + 22 * u, y0 + 20 * u), radius=2 * u, outline="white", width=w)
+    d.rectangle((x0, y0 + 12 * u, x0 + 10 * u, y0 + s), fill="black")  # open the corner for the waves
+    ox, oy = x0 + 2 * u, y0 + 20 * u
+    for r in (5, 9):
+        d.arc((ox - r * u, oy - r * u, ox + r * u, oy + r * u), 270, 360, fill="white", width=w)
+    d.pieslice((ox - 2.5 * u, oy - 2.5 * u, ox + 2.5 * u, oy + 2.5 * u), 270, 360, fill="white")
+    d.text((W // 2, H // 2 + 60), "Ready to cast", font=font(30, True), fill="white", anchor="mm")
+    d.text((W // 2, H // 2 + 100), "Open YouTube on a phone on this network and tap Cast", font=font(18),
+           fill="#888888", anchor="mm")
+    return im.convert("RGBA").tobytes("raw", "BGRA", STRIDE, 1)
+
+
 SPLASH = make_splash()
 SPINNER = make_spinner()
+IDLE = make_idle()
 
 
 def show_splash():
@@ -176,8 +196,18 @@ class Spinner:
 SPIN_ANIM = Spinner()
 
 
-def board(sig):  # the task board draws to the same framebuffer
-    subprocess.run(["systemctl", "kill", "-s", sig, "taskboard"], check=False)
+# PiDeck's slideshow (taskboard.service) shares the framebuffer: freeze it while casting, resume it after.
+# Standalone BerryCast has no slideshow, so it shows its own idle screen instead.
+HAS_BOARD = subprocess.run(["systemctl", "cat", "taskboard"], capture_output=True).returncode == 0
+
+
+def board(sig):
+    if HAS_BOARD:
+        subprocess.run(["systemctl", "kill", "-s", sig, "taskboard"], check=False)
+    elif sig == "SIGCONT":
+        time.sleep(0.1)  # let a stopping spinner thread finish its last frame first
+        with open(FB, "r+b") as f:
+            f.write(IDLE)
 
 
 def audio_sink():
@@ -700,6 +730,7 @@ def main():
         open(READY, "w").close()  # ready for casts: the task board shows a cast icon while this file exists
 
     loop = GLib.MainLoop()
+    board("SIGCONT")  # standalone: idle screen from the start
     threading.Thread(target=read_stdin, daemon=True).start()
     threading.Thread(target=warm, daemon=True).start()
     GLib.timeout_add(1000, eng.tick)
