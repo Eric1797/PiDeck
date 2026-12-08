@@ -5,9 +5,10 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 
-from .cec import TV, cec_send, tv_set
+from .cec import TV, cec_kill, cec_send, tv_set
 from .config import BASE, CTRL, night_active, write_json
 
 
@@ -57,10 +58,22 @@ def standby_enter(hdmi_off, why=None):
     if why == "time" and TV["state"] != "off":
         # Cutting the HDMI signal alone leaves the TV on ("no signal"), so tell it to power down first and give
         # the command time to go out before the signal disappears.
-        cec_send("standby 0")
-        tv_set("off")
+        # cec-client can be dead or wedged by night, so confirm the TV answers "standby" and retry on a fresh process.
+        for i in range(3):
+            if i:
+                cec_kill()
+            cec_send("standby 0")
+            time.sleep(3)
+            cec_send("pow 0")
+            for _ in range(8):
+                if TV["state"] == "off":
+                    break
+                time.sleep(1)
+            if TV["state"] == "off":
+                break
+        else:
+            print("standby: TV did not confirm off", file=sys.stderr, flush=True)
         SB["tv_by_us"] = True
-        time.sleep(3)
     saved = {"gov": sysr(SYS_GOV), "leds": {}}
     for led in glob.glob("/sys/class/leds/*"):
         m = re.search(r"\[(.+?)\]", sysr(led + "/trigger") or "")

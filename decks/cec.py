@@ -60,6 +60,14 @@ def cec_send(*lines):
             return False
 
 
+def cec_kill():
+    """Drop the current cec-client; the next cec_send starts a fresh one."""
+    with CEC_LOCK:
+        if cec_proc is not None and cec_proc.poll() is None:
+            cec_proc.kill()
+            cec_proc.wait(3)
+
+
 def cec_running():
     return cec_proc is not None and cec_proc.poll() is None
 
