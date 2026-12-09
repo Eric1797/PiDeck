@@ -5,21 +5,20 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 
-from .cec import TV, cec_kill, cec_send, tv_set
+from .cec import TV, cec_send, tv_set, tv_standby
 from .config import BASE, CTRL, night_active, write_json
 
 
 def remote(key):
     if key in ("on", "pi"):
         wake(1800)  # the TV is wanted, so leave standby: HDMI must be on to talk to it and show anything
-    tv_set("off" if key == "off" else "on")
+    if key == "off":
+        return tv_standby() is not None
+    tv_set("on")
     if key == "on":
         return cec_send("on 0", "as")
-    if key == "off":
-        return cec_send("standby 0")
     return cec_send("as")  # "pi": make the Pi the active HDMI source
 
 
@@ -55,25 +54,10 @@ def hdmi(on):
 
 
 def standby_enter(hdmi_off, why=None):
-    if why == "time" and TV["state"] != "off":
-        # Cutting the HDMI signal alone leaves the TV on ("no signal"), so tell it to power down first and give
-        # the command time to go out before the signal disappears.
-        # cec-client can be dead or wedged by night, so confirm the TV answers "standby" and retry on a fresh process.
-        for i in range(3):
-            if i:
-                cec_kill()
-            cec_send("standby 0")
-            time.sleep(3)
-            cec_send("pow 0")
-            for _ in range(8):
-                if TV["state"] == "off":
-                    break
-                time.sleep(1)
-            if TV["state"] == "off":
-                break
-        else:
-            print("standby: TV did not confirm off", file=sys.stderr, flush=True)
-        SB["tv_by_us"] = True
+    if why == "time":
+        # Cutting the HDMI signal alone leaves the TV on ("no signal"), so power it down first, while HDMI is still on.
+        # The cached TV state can be stale, so tv_standby asks the TV itself.
+        SB["tv_by_us"] = tv_standby() == "ours"
     saved = {"gov": sysr(SYS_GOV), "leds": {}}
     for led in glob.glob("/sys/class/leds/*"):
         m = re.search(r"\[(.+?)\]", sysr(led + "/trigger") or "")

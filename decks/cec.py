@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 import threading
 import time
 
@@ -17,7 +18,9 @@ KEYS = ("on", "off", "pi")
 
 CEC_LOCK = threading.Lock()
 cec_proc = None
-TV = {"state": None, "since": 0.0, "seen": 0.0}  # "seen": last time the adapter answered; # last known TV power state: "on", "off", or None while unknown
+# "state": last known TV power, "on", "off" or None; "seen": last real answer from the TV (or a fresh cec-client's
+# start), "at": last real answer only; "raw": last line cec-client printed, logged when it changes.
+TV = {"state": None, "since": 0.0, "seen": 0.0, "at": 0.0, "raw": None}
 
 
 def tv_set(state):
@@ -29,10 +32,18 @@ def cec_reader(proc):
     """Read cec-client's output (this also keeps its pipe from filling up) and learn the TV's power state."""
     for line in proc.stdout:
         if "power status:" in line:
-            TV["seen"] = time.time()
             v = line.split("power status:", 1)[1].strip()
-            if v in ("on", "standby"):
-                tv_set("on" if v == "on" else "off")
+            if v != TV["raw"]:
+                TV["raw"] = v
+                print("cec: TV power status:", v, file=sys.stderr, flush=True)
+            # "unknown" means the TV did not answer: it must not count as life, or a broken cec-client is never replaced
+            if v == "on" or v.endswith("to on"):
+                tv_set("on")
+            elif v == "standby" or v.endswith("to standby"):
+                tv_set("off")
+            else:
+                continue
+            TV["seen"] = TV["at"] = time.time()
 
 
 def cec_send(*lines):
@@ -66,6 +77,39 @@ def cec_kill():
         if cec_proc is not None and cec_proc.poll() is None:
             cec_proc.kill()
             cec_proc.wait(3)
+
+
+def tv_ask(secs=8):
+    """Ask the TV its power state now: "on", "off", or None if no answer comes within `secs`."""
+    t = time.time()
+    cec_send("pow 0")
+    for _ in range(secs * 2):
+        time.sleep(0.5)
+        if TV["at"] > t:
+            return TV["state"]
+    return None
+
+
+def tv_standby():
+    """Switch the TV off and confirm it from the TV's own answer, retrying on a fresh cec-client.
+    "ours" (we switched it off), "already" (it was off), or None (no confirmation)."""
+    sent = False
+    for i in range(3):
+        if i:
+            cec_kill()
+        state = tv_ask()
+        if state == "on":
+            # become the active source first: a TV showing another input may ignore <Standby> from a device it isn't showing
+            cec_send("as")
+            time.sleep(1)
+            cec_send("standby 0")
+            sent = True
+            time.sleep(3)
+            state = tv_ask()
+        if state == "off":
+            return "ours" if sent else "already"
+    print("cec: TV did not confirm standby", file=sys.stderr, flush=True)
+    return None
 
 
 def cec_running():

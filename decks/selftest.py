@@ -2,6 +2,7 @@
 
 import datetime as dt
 import time
+from types import SimpleNamespace
 
 from PIL import Image, ImageDraw
 
@@ -10,7 +11,7 @@ from .aircraft import PL
 from .basemap import MAPW, load_basemap, map_view, merc
 from .board import render, render_photo
 from .cast import CAST, cast_active, cast_text, wrap_text
-from .cec import TV, tv_set
+from .cec import TV, cec_reader, tv_set
 from .config import CTRL, DEFAULTS, apply_patch, merge, night_active, set_checked
 from .framebuffer import mix
 from .frames import DECK_DRAW, FULL
@@ -77,7 +78,14 @@ def selftest():
     CTRL["wake_until"] = time.time() + 60  # a manual wake beats every rule
     assert standby_why(sbc(with_tv=True), night) is None
     CTRL["wake_until"] = 0.0
-    TV.update(state=None, since=0.0)
+    TV.update(state=None, since=0.0, seen=0.0, at=0.0)
+    cec_reader(SimpleNamespace(stdout=["power status: unknown\n"]))
+    assert TV["state"] is None and TV["seen"] == 0.0  # no answer is not life: a wedged cec-client gets replaced
+    cec_reader(SimpleNamespace(stdout=["power status: on\n", "power status: unknown\n"]))
+    assert TV["state"] == "on" and TV["at"] > 0
+    cec_reader(SimpleNamespace(stdout=["power status: in transition from on to standby\n"]))
+    assert TV["state"] == "off"
+    TV.update(state=None, since=0.0, seen=0.0, at=0.0, raw=None)
     cast_text("hi", "#0a84ff", 5)
     assert cast_active()
     CAST["until"] = 0.0
